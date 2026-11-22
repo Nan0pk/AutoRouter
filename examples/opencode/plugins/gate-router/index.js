@@ -25,8 +25,11 @@
 //   child while it is still on `router/*`.
 // - Tier fallback (T4->T3->T2->T1) only goes to CHEAPER configured tiers. If no
 //   tier at all is configured, the session is left alone (console.error, once).
-// - The gate runs as `classify.py --json -- <prompt>`, so a prompt that begins
-//   with "-" is not parsed as a flag.
+// - The gate runs as `classify.py --json --stdin` with the prompt written to
+//   stdin. The prompt is never in argv (no E2BIG on long prompts, not visible
+//   in the process list), and a prompt that begins with "-" is never a flag.
+//   A stdin EPIPE (gate exited early) is swallowed; the exit status or the
+//   timeout then reports the failure with a fixed message.
 // - The ledger never records prompt text. Only the whitelisted fields in
 //   LEDGER_FIELDS are written, and gate errors are fixed strings (no argv echo).
 //
@@ -144,8 +147,8 @@ function defaultLedgerPath() {
   return join(stateHome, "opencode", "gate-router.jsonl")
 }
 
-// Fixed strings only. error.message from execFile includes the argv, which
-// includes the prompt text, so it must never reach the ledger.
+// Fixed strings only. error.message from execFile embeds the command line; the
+// prompt is no longer in argv, but the ledger still gets only these fixed texts.
 function gateErrorMessage(error, timeoutMs) {
   if (error?.killed) return `timeout after ${timeoutMs}ms`
   if (typeof error?.code === "number") return `exit ${error.code}`
@@ -154,13 +157,14 @@ function gateErrorMessage(error, timeoutMs) {
 }
 
 // Runs the gate and resolves to its parsed JSON decision object.
+// The prompt goes over stdin, never argv: argv has a per-argument limit
+// (E2BIG above ~128 KiB on Linux, which used to drop the session to T2) and
+// is visible to other local users via the process list.
 function runGate(options, text, timeoutMs) {
   const command = options.gateCommand ?? "python3"
-  // "--" before the text so a prompt that starts with "-" is not parsed as a
-  // flag by classify.py's argparse.
-  const args = [...options.gateArgs, "--json", "--", text]
+  const args = [...options.gateArgs, "--json", "--stdin"]
   return new Promise((resolve, reject) => {
-    execFile(command, args, { timeout: timeoutMs }, (error, stdout) => {
+    const child = execFile(command, args, { timeout: timeoutMs }, (error, stdout) => {
       if (error) {
         reject(Object.assign(new Error(gateErrorMessage(error, timeoutMs)), { code: error.code, killed: error.killed }))
         return
@@ -178,6 +182,11 @@ function runGate(options, text, timeoutMs) {
       }
       resolve(decision)
     })
+    // A gate that exits before reading (or the timeout kill) surfaces as EPIPE
+    // on stdin. The exit status / timeout in the callback already reports that
+    // failure with a fixed message, so the stdin error is swallowed here.
+    child.stdin?.on("error", () => {})
+    child.stdin?.end(text)
   })
 }
 

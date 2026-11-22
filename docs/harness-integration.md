@@ -59,7 +59,10 @@ Convert this to your harness's native shape with `scripts/build_router.py`, or h
 
 - **Router:** `plugins/gate-router` (vendored and unit-tested here) provides `model:
   "router/auto"`, runs `scripts/classify.py` on the first prompt, and pins the session to
-  `options.tiers[tier]`. `opencode-auto-model` is the LLM-decider alternative: it needs
+  `options.tiers[tier]`. The gate call is `classify.py --json --stdin` with the prompt on
+  stdin (never argv: no size limit from `E2BIG`, not visible in the process list). The gate
+  fails soft to T2 (or leaves the model alone with `failClosed: true`); the ledger records only
+  fixed error strings. `opencode-auto-model` is the LLM-decider alternative: it needs
   `plugins[].options.models` (the descriptive ladder) instead of a tier map.
 - **Decider:** for the example, the gate (deterministic, no tokens). `opencode-auto-model` uses
   Jev via the OpenCode Console/OpenRouter connection, or a fast catalog model as a fallback.

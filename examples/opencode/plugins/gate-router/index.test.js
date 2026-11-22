@@ -392,3 +392,87 @@ test("ledgerLine emits one JSON line and drops non-whitelisted keys", () => {
   const obj = JSON.parse(line)
   assert.deepEqual(obj, { ts: "2026-01-01T00:00:00.000Z", sessionID: "s", tier: "T2" })
 })
+
+// ---- prompt transport (stdin, not argv) -------------------------------------
+
+// Repo layout only: examples/opencode/plugins/gate-router -> scripts/classify.py.
+// An installed copy under ~/.config/opencode has no classifier next to it, so the
+// real-classifier test is skipped there (it runs in the repo).
+const REAL_CLASSIFY = join(new URL(".", import.meta.url).pathname, "../../../../scripts/classify.py")
+const HAVE_REAL_CLASSIFY = existsSync(REAL_CLASSIFY)
+
+// Gate that records its argv and stdin, then prints a fixed decision.
+function makeCapturingGate(decision = TRIVIAL) {
+  const argsFile = join(dir, "argv.txt")
+  const stdinFile = join(dir, "stdin.txt")
+  const path = join(dir, "capture.sh")
+  writeFileSync(path, [
+    "#!/bin/sh",
+    `printf '%s\\n' "$@" > '${argsFile}'`,
+    `cat > '${stdinFile}'`,
+    `cat <<'JSON_EOF'\n${JSON.stringify(decision)}\nJSON_EOF`,
+  ].join("\n") + "\n")
+  chmodSync(path, 0o755)
+  return { path, argsFile, stdinFile }
+}
+
+test("long prompt with a risk term at the end still routes to T4 (real classifier)", { skip: !HAVE_REAL_CLASSIFY && "classify.py not beside this copy" }, async () => {
+  const filler = "lorem ipsum dolor sit amet ".repeat(12000)
+  const prompt = `${filler} please fix the security vulnerability in auth`
+  assert.ok(prompt.length > 300_000)
+  const h = await setup({
+    options: { gateCommand: "python3", gateArgs: [REAL_CLASSIFY], ledger: join(dir, "l.jsonl"), tiers: { T2, T4 } },
+    sessions: { s1: freshSession() },
+  })
+  await h.prompt("s1", prompt)
+  assert.deepEqual(h.switched[0].model, { providerID: "opencode-go", id: "deepseek-v4-pro" })
+  const entry = JSON.parse(readFileSync(join(dir, "l.jsonl"), "utf8").trim())
+  assert.equal(entry.tier, "T4")
+  assert.equal(entry.gate_error, undefined)
+})
+
+test("prompt travels on stdin; argv carries no prompt text", async () => {
+  const cap = makeCapturingGate()
+  const prompt = `-leading-dash ${PROMPT} ${"é".repeat(70_000)}`
+  const h = await setup({
+    options: { gateCommand: cap.path, gateArgs: [], ledger: join(dir, "l.jsonl"), tiers: { T2 } },
+    sessions: { s1: freshSession() },
+  })
+  await h.prompt("s1", prompt)
+  const argv = readFileSync(cap.argsFile, "utf8")
+  assert.equal(argv.includes("SECRET-PROMPT-TEXT"), false)
+  assert.deepEqual(argv.trim().split("\n"), ["--json", "--stdin"])
+  assert.equal(readFileSync(cap.stdinFile, "utf8"), prompt)
+})
+
+test("gate that exits without reading stdin (EPIPE) does not crash and still routes", async () => {
+  const path = join(dir, "early-exit.sh")
+  writeFileSync(path, `#!/bin/sh\ncat <<'JSON_EOF'\n${JSON.stringify(TRIVIAL)}\nJSON_EOF\n`)
+  chmodSync(path, 0o755)
+  const h = await setup({
+    options: { gateCommand: path, gateArgs: [], ledger: join(dir, "l.jsonl"), tiers: { T2 } },
+    sessions: { s1: freshSession() },
+  })
+  await h.prompt("s1", "x".repeat(2_000_000))
+  assert.equal(h.switched.length, 1)
+  const entry = JSON.parse(readFileSync(join(dir, "l.jsonl"), "utf8").trim())
+  assert.equal(entry.tier, "T2")
+  assert.equal(entry.gate_error, undefined)
+})
+
+test("gate timeout stays bounded and the ledger holds only the fixed error string", async () => {
+  const path = join(dir, "slow.sh")
+  writeFileSync(path, "#!/bin/sh\nsleep 5\n")
+  chmodSync(path, 0o755)
+  const h = await setup({
+    options: { gateCommand: path, gateArgs: [], gateTimeoutMs: 200, ledger: join(dir, "l.jsonl"), tiers: { T2 } },
+    sessions: { s1: freshSession() },
+  })
+  const t0 = Date.now()
+  await h.prompt("s1", PROMPT)
+  assert.ok(Date.now() - t0 < 4000, "gate must be killed at the timeout")
+  const raw = readFileSync(join(dir, "l.jsonl"), "utf8")
+  const entry = JSON.parse(raw.trim())
+  assert.equal(entry.gate_error, "timeout after 200ms")
+  assert.equal(raw.includes("SECRET-PROMPT-TEXT"), false)
+})

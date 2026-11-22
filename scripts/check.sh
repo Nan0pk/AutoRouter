@@ -214,7 +214,7 @@ const cases = [
   ['add config validation to all three modules', 'T3'],
 ]
 for (const [prompt, want] of cases) {
-  const out = execFileSync('python3', ['scripts/classify.py', '--json', '--', prompt], { encoding: 'utf8' })
+  const out = execFileSync('python3', ['scripts/classify.py', '--json', '--stdin'], { input: prompt, encoding: 'utf8' })
   const got = tierFor(JSON.parse(out))
   if (got !== want) {
     console.error('MISMATCH:', JSON.stringify(prompt), 'got', got, 'want', want)
