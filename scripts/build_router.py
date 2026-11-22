@@ -28,10 +28,10 @@ TIER_INFO = {
 def ref(row):
     """Compose provider/model from a scored row (accepts already-qualified ids)."""
     model = row["model"]
-    if "/" in model:
-        return model
     provider = (row.get("provider") or "").strip()
-    return f"{provider}/{model}" if provider else model
+    # A model ID may itself be namespaced (e.g. org/model). Only a matching
+    # provider prefix is already qualified for this route.
+    return f"{provider}/{model}" if provider and not model.startswith(provider + "/") else model
 
 
 def describe(row):
