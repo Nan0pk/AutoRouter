@@ -12,8 +12,9 @@ subtle debugging — use the pool). Three families are always complex, however s
 public APIs, repo-wide restructuring). Security and data-loss work escalates to the strong or
 frontier agent; broad mechanical sweeps go to the cheap agent.
 
-> This prompt is advisory. No harness in this repository calls `scripts/classify.py` for you and
-> no ledger enforces a quota — see `docs/enforcement.md`. Apply the rules deliberately.
+> This prompt alone is advisory. The OpenCode gate plugin uses the classifier for automatic
+> root-model selection; the Hermes plugin uses it to decide when to require a specialist.
+> Neither enforces a quota — see `docs/enforcement.md`.
 
 You have a pool of model-specific agents, each pinned to a different model. Route each distinct
 subtask to the best fit as you go — proactively and automatically, without waiting to be asked:

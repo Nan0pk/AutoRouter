@@ -138,12 +138,13 @@ RISK = {
         r"\bdeletion request\w*",
     ],
     "broad_scope": [
-        r"\b\d+ (files?|services?|modules?|call sites?|repos?)\b",
-        r"\b(all|every|each|entire|whole)\b[^.]{0,30}\b(files?|call sites?|tests?|suite|repositor\w*|repo|codebase|services?|modules?|packages?)\b",
+        r"\b(?:[2-9]\d*|1\d+) (files?|services?|modules?|call sites?|repos?)\b",
+        # Do not pair "all" in "all fields in 1 file" with the enclosing file.
+        r"\b(all|every|each|entire|whole)\b(?:(?!\b(?:in|inside|within|from)\b)[^.\n]){0,30}\b(files?|call sites?|tests?|suite|repositor\w*|repo|codebase|services?|modules?|packages?)\b",
         r"\b(repo|codebase|system|org|company)-wide\b",
         r"\b(monorepo|monolith)\w*\b",
         r"\bacross the (codebase|repo|repository|project|system)\b",
-        r"\bpublic api\b",
+        r"\bpublic apis?\b",
         r"\bbreaking (change|api)\b",
         r"\b(redesign|rewrite|re-architect|rearchitect|overhaul|restructure)\w*\b",
         r"\bfrom scratch\b",
@@ -166,6 +167,13 @@ CHANGE_VERBS = re.compile(
 # Definitional questions are lookups even when they mention big words
 # ("what is a monorepo?").
 DEFINITIONAL = re.compile(r"^\s*(what|who|when|where)\s+(is|are|was|were|does|do)\b", re.I)
+# A lookup prefix does not exempt a separate change request in the same turn.
+FOLLOWUP_CHANGE = re.compile(
+    r"(?:[?!.;:\n]|\b(?:and|then)\b)\s*(?:then\s+)?(?:(?:can|could|would) you\s+)?"
+    r"(?:please\s+)?(?:change|rename|update|remove|delete|add|replace|migrate|"
+    r"rewrite|refactor|redesign|implement|fix|modify|edit)\b",
+    re.I,
+)
 
 # A causal/diagnostic question about a concrete failure is complex debugging,
 # no matter how few words it uses. "explain this stack trace" is not included:
@@ -268,11 +276,10 @@ def classify(text, main_floor=MAIN_FLOOR, complex_threshold=COMPLEX_THRESHOLD):
 
     risk = _risk_hits(text)
     overrides = [g for g, hits in risk.items() if hits]
-    if overrides and DEFINITIONAL.match(t):
+    if "broad_scope" in overrides and DEFINITIONAL.match(t) and not FOLLOWUP_CHANGE.search(t):
         # "what is a monorepo?" is a lookup, not a repo-wide change.
         overrides = [g for g in overrides if g != "broad_scope"]
-        if overrides:
-            reasons.append("definitional-question: broad-scope override suppressed")
+        reasons.append("definitional-question: broad-scope override suppressed")
 
     if overrides:
         # Deliberate: high-stakes prompts are not discounted for being short.

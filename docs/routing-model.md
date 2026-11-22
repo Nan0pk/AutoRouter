@@ -86,7 +86,8 @@ mechanical work still delegates — to a cheap helper, not the frontier — beca
 is breadth, not depth.
 
 Definitional questions are exempt from the broad-scope override: `"what is a monorepo?"` is a
-lookup, not a repo-wide change.
+lookup, not a repo-wide change. A follow-up instruction such as `"what is the plan? Rename
+every public API"` is still broad. A count of one file alone does not trigger the override.
 
 **`complex` does not mean "start on a frontier model".** It means *route up and allow
 delegation*; `tier_hint` says where to start:

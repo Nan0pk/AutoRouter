@@ -82,6 +82,20 @@ class RiskOverrides(unittest.TestCase):
         self.assertNotEqual(r["class"], "complex")
         self.assertNotIn("broad_scope", r["risk"])
 
+    def test_numeric_scope_distinguishes_one_from_many(self):
+        for prompt in ("fix a typo in 1 file", "rename all fields in 1 file"):
+            self.assertFalse(classify(prompt)["delegate"], prompt)
+        for count in (2, 9, 10, 12, 40, 100):
+            self.assertIn("broad_scope", classify(f"rename a variable in {count} files")["risk"])
+        self.assertIn("data_loss", classify("drop the audit table in 1 database")["risk"])
+
+    def test_public_api_lookup_does_not_exempt_a_requested_edit(self):
+        self.assertFalse(classify("What are public APIs?")["delegate"])
+        for prompt in ("Rename a field in our public APIs",
+                       "What is the plan? Rename every public API.",
+                       "What is the public API and can you change every call site?"):
+            self.assertIn("broad_scope", classify(prompt)["risk"], prompt)
+
 
 class TierHints(unittest.TestCase):
     """`complex` means "route up + delegate", not "start on the frontier"."""
