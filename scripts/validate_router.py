@@ -26,6 +26,8 @@ CEILING_HINTS = (
 
 def strip_jsonc(s):
     out, i, n, in_str, esc = [], 0, len(s), False, False
+    pending_comma = None
+    previous = ""
     while i < n:
         c = s[i]
         if in_str:
@@ -38,29 +40,31 @@ def strip_jsonc(s):
                 in_str = False
             i += 1
             continue
-        if c == '"':
-            in_str = True
-            out.append(c)
-            i += 1
-            continue
         if c == "/" and i + 1 < n and s[i + 1] == "/":
             while i < n and s[i] != "\n":
                 i += 1
             continue
         if c == "/" and i + 1 < n and s[i + 1] == "*":
-            i += 2
-            while i + 1 < n and not (s[i] == "*" and s[i + 1] == "/"):
-                i += 1
-            i += 2
+            end = s.find("*/", i + 2)
+            if end == -1:
+                raise ValueError("unterminated JSONC block comment")
+            out.append(" ")  # comments separate tokens; 1/*...*/2 is not 12
+            i = end + 2
             continue
+        if not c.isspace():
+            if c in "]}" and pending_comma is not None:
+                out[pending_comma] = " "
+            pending_comma = len(out) if c == "," and previous not in ("", "{", "[", ":", ",") else None
+            in_str = c == '"'
+            previous = c
         out.append(c)
         i += 1
-    text = "".join(out)
-    return re.sub(r",(\s*[}\]])", r"\1", text)
+    return "".join(out)
 
 
 def load(path):
-    raw = open(path, encoding="utf-8").read()
+    with open(path, encoding="utf-8") as f:
+        raw = f.read()
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
