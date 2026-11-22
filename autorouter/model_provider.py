@@ -111,13 +111,17 @@ def make_profile(policy, base):
     return RoutedModelProfile(**values)
 
 
-def register_routing_model():
+def register_routing_model(base=None):
     import os
     from providers import get_provider_profile, register_provider
     from .plugin import read_policy
     policy = read_policy()
     routine = next(r for r in policy["models"] if r["id"] == policy["routine"])
-    base = get_provider_profile(routine["runtime_provider"])
+    # A profile this plugin just registered is not visible to get_provider_profile() during its own import
+    # (registrations land in the import's staging layer), so the caller may pass it in. Use it only when it
+    # IS the routine's provider; any other passed profile must not stand in for the routine's provider.
+    if base is None or base.name != routine["runtime_provider"]:
+        base = get_provider_profile(routine["runtime_provider"])
     if base is None or routine["runtime_provider"] == "autorouter":
         raise ValueError("The configured AutoRouter routine provider is unavailable")
     register_provider(make_profile(policy, base))

@@ -3,12 +3,13 @@ from .credentials import GO_URL, opencode_credential
 
 
 def register_provider_bridge():
+    """Register the pinned-login provider and return its profile (None when no route uses it)."""
     from providers import get_provider_profile, register_provider
     from .plugin import read_policy
     policy = read_policy()
     rows = [r for r in policy["models"] if r["runtime_provider"] == "autorouter-opencode-go"]
     if not rows:
-        return
+        return None
     references = [r["auth_ref"] for r in rows]
     if any(r != references[0] for r in references):
         raise ValueError("AutoRouter OpenCode account references conflict; rerun setup")
@@ -38,3 +39,5 @@ def register_provider_bridge():
                                    default_aux_model=next(r["model"] for r in rows if r["id"] == policy["routine"])
                                    if policy["routine"] in {r["id"] for r in rows} else rows[0]["model"])
     register_provider(profile)
+    # Return the object: a plugin's own registrations are not visible to get_provider_profile() during its import.
+    return profile
