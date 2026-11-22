@@ -7,7 +7,10 @@
 #
 # What it does:
 #   1. backs up any file it is about to overwrite   (DIR/.backup-YYYYmmdd-HHMMSS/)
-#   2. copies examples/opencode/{opencode.jsonc,agents/*.md,plugins/auto-model-reset/}
+#   2. copies examples/opencode/{opencode.jsonc,agents/*.md,plugins/*/}; an existing
+#      opencode.jsonc is MERGED (scripts/merge_opencode_config.py): local providers,
+#      tuned tiers/models and a manual main model are kept. Extra user plugin
+#      files are not removed.
 #   3. installs the neutral `eval` agent used by eval/adapters/opencode-adapter.py
 #   4. validates the installed config (and against the live model catalog when
 #      the opencode CLI is available)
@@ -85,24 +88,64 @@ say "  config: $CONFIG_DIR"
 [ "$DRY_RUN" -eq 1 ] && say "  mode:   DRY RUN (nothing will be written)"
 say ""
 
+# Desired content is staged first so the comparison, the backup and the write
+# all use the exact same bytes. opencode.jsonc is merged with the live file so
+# local providers, tuned tiers/models and a manual main model survive.
+STAGE="$(mktemp -d -t autorouter-opencode.XXXXXX)"
+trap 'rm -rf "$STAGE"' EXIT
+stage_file() {
+  local entry="$1" src rel
+  src="$REPO/${entry%%|*}"
+  rel="${entry##*|}"
+  mkdir -p "$STAGE/out/$(dirname "$rel")" "$STAGE/tmpl/$(dirname "$rel")"
+  if [ "$rel" = "opencode.jsonc" ]; then
+    render "$src" > "$STAGE/tmpl/$rel"
+    python3 scripts/merge_opencode_config.py --template "$STAGE/tmpl/$rel" \
+      --local "$CONFIG_DIR/$rel" --out "$STAGE/out/$rel"
+  else
+    render "$src" > "$STAGE/out/$rel"
+  fi
+}
+
 changed=()
+kept=()
 for entry in "${PLAN[@]}"; do
   src="$REPO/${entry%%|*}"
-  dst="$CONFIG_DIR/${entry##*|}"
+  rel="${entry##*|}"
+  dst="$CONFIG_DIR/$rel"
   [ -f "$src" ] || { echo "ERROR: missing source file: $src" >&2; exit 1; }
-  if [ -f "$dst" ] && cmp -s <(render "$src") "$dst"; then
+  stage_file "$entry"
+  if [ -f "$dst" ] && cmp -s "$STAGE/out/$rel" "$dst"; then
+    continue
+  fi
+  # Agent files are user-owned once they exist (custom model, frontmatter,
+  # prompt). Never overwrite a differing one; create only missing agents.
+  if [ -f "$dst" ] && [ "${rel#agents/}" != "$rel" ]; then
+    kept+=("$rel")
     continue
   fi
   changed+=("$entry")
 done
 
+# Plugin sync compares only the files AutoRouter ships. Extra user files in a
+# plugin directory are left alone (they were never a reason to report a change).
+plugin_differs() {
+  local name="$1" srcdir="$SRC/plugins/$1" dstdir="$CONFIG_DIR/plugins/$1" f
+  [ -d "$dstdir" ] || return 0
+  while IFS= read -r f; do
+    cmp -s "$srcdir/$f" "$dstdir/$f" || return 0
+  done < <(cd "$srcdir" && find . -type f | sed 's|^\./||')
+  return 1
+}
+
 PLUGINS=(auto-model-reset gate-router)
 plugin_changed=()
 for name in "${PLUGINS[@]}"; do
-  if [ -d "$CONFIG_DIR/plugins/$name" ] && diff -rq "$SRC/plugins/$name" "$CONFIG_DIR/plugins/$name" >/dev/null 2>&1; then
-    continue
-  fi
-  plugin_changed+=("$name")
+  plugin_differs "$name" && plugin_changed+=("$name")
+done
+
+for rel in "${kept[@]+"${kept[@]}"}"; do
+  say "  kept   $rel (differs from AutoRouter template; left as you customized it)"
 done
 
 if [ "${#changed[@]}" -eq 0 ] && [ "${#plugin_changed[@]}" -eq 0 ]; then
@@ -158,20 +201,18 @@ if [ "${#changed[@]}" -gt 0 ] || [ "${#plugin_changed[@]}" -gt 0 ]; then
 fi
 
 for entry in "${changed[@]}"; do
-  src="$REPO/${entry%%|*}"
   rel="${entry##*|}"
   run mkdir -p "$CONFIG_DIR/$(dirname "$rel")"
   if [ "$DRY_RUN" -eq 1 ]; then
-    run "render+write $src -> $CONFIG_DIR/$rel"
+    run "write staged $rel -> $CONFIG_DIR/$rel"
   else
-    render "$src" > "$CONFIG_DIR/$rel"
+    cp "$STAGE/out/$rel" "$CONFIG_DIR/$rel"
   fi
 done
 
 for name in "${plugin_changed[@]}"; do
-  run rm -rf "$CONFIG_DIR/plugins/$name"
-  run mkdir -p "$CONFIG_DIR/plugins"
-  run cp -a "$SRC/plugins/$name" "$CONFIG_DIR/plugins/$name"
+  run mkdir -p "$CONFIG_DIR/plugins/$name"
+  run cp -a "$SRC/plugins/$name/." "$CONFIG_DIR/plugins/$name/"
 done
 
 say ""
@@ -206,9 +247,8 @@ fi
 
 say ""
 say "Done."
-say "  restart the OpenCode server/TUI to load the config:"
-say "    opencode reload   (or just restart your session)"
-say "  then check the agents and the routing:"
+say "  OpenCode watches its config. Use /reload in the TUI if needed."
+say "  check the agents and the routing:"
 say "    opencode debug agents"
 if [ "$BACKUP_MADE" -eq 1 ]; then
   say "  rollback:"
