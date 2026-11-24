@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .policy import free_row_valid
 from .model_provider import model_name
+from . import value
 
 try:
     from .classifier import classify
@@ -59,6 +60,11 @@ class Router:
             return {"action": "block", "message": "AutoRouter free-price data expired. Rerun AutoRouter setup before continuing."}
         text = user_message if isinstance(user_message, str) else json.dumps(user_message)
         required = not child and not manual and classify(text)["delegate"]
+        if not child and not manual and not required:
+            try:
+                required = value.repeated_check("hermes", session_id, text)
+            except OSError:
+                pass  # optional evidence must not disable the existing gate
         with self.lock:
             if len(self.states) > 1024:
                 oldest = next(iter(self.states)); self.states.pop(oldest)
@@ -120,6 +126,14 @@ class Router:
     def api_event(self, **kwargs):
         state = self.state(kwargs.get("session_id", ""), kwargs.get("turn_id", ""))
         self.event("api", **{**kwargs, "parent_session_id": state.get("parent_session_id", "")})
+        self.value_event("call", **kwargs)
+
+    def value_event(self, kind, **kwargs):
+        try:
+            state = self.state(kwargs.get("session_id", ""), kwargs.get("turn_id", ""))
+            value.hermes_event(kind, state.get("parent_session_id"), kwargs)
+        except (OSError, TypeError, ValueError):
+            pass  # optional telemetry is not an execution dependency
 
     def child_stop(self, child_summary=None, **kwargs):
         digest = hashlib.sha256(str(child_summary or "").strip().encode()).hexdigest()
@@ -155,5 +169,6 @@ def register(ctx):
     ctx.register_middleware("llm_request", router.llm_request)
     ctx.register_middleware("tool_request", router.tool_request)
     ctx.register_hook("post_api_request", router.api_event)
+    ctx.register_hook("api_request_error", lambda **kw: router.value_event("error", **kw))
     ctx.register_hook("subagent_start", lambda **kw: router.event("child_start", **kw))
     ctx.register_hook("subagent_stop", router.child_stop)

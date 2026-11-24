@@ -81,6 +81,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from score_models import request_cost  # noqa: E402
 
 ARMS = ("fixed_workhorse", "fixed_workhorse_retry", "fixed_strong", "autorouter")
+PILOT_ARMS = ("workhorse_control", "evidence_rescue")
 RETRY_ARMS = ("fixed_workhorse_retry", "autorouter")
 ARM_MODEL = {
     "fixed_workhorse": ("T2", "workhorse"),
@@ -487,7 +488,14 @@ def run_task(arm, task, executor, pins, keep=None, sandbox="auto"):
     shutil.copytree(EVAL / task["fixture"], workdir)
 
     routing_ms, decision = 0.0, None
-    if arm == "autorouter":
+    if arm == "evidence_rescue":
+        classification, routing_ms = gate(task["prompt"])
+        tier = "T3" if {"security","data_loss"} & set(classification["risk"]) else "T2"
+        model, role = pins["tiers"][tier]["model"], pins["tiers"][tier]["role"]
+    elif arm == "workhorse_control":
+        tier, role = ARM_MODEL["fixed_workhorse"]
+        model = pins["tiers"][tier]["model"]
+    elif arm == "autorouter":
         decision = route(task["prompt"], pins)
         model, role, tier = decision["model"], decision["role"], decision["tier"]
         routing_ms = decision["routing_ms"]
@@ -500,8 +508,13 @@ def run_task(arm, task, executor, pins, keep=None, sandbox="auto"):
     adapter_error = None
     behavior = {"status": "not_applicable", "reason": None, "checks": [], "passed": 0, "total": 0}
 
-    def attempt(model_id, role_name, tier_name):
-        res = execute(executor, task, role_name, model_id, pins, workdir)
+    def attempt(model_id, role_name, tier_name, check_names=()):
+        # The workspace already contains the previous attempt. Pass verifier
+        # identifiers, not raw logs, hostile output, or grader source.
+        current = task if not check_names else {**task, "prompt": task["prompt"] +
+            "\nContinue from the existing changes. These behavioral checks failed: " +
+            ", ".join(sorted(check_names)) + ". Inspect the diff and make a focused correction."}
+        res = execute(executor, current, role_name, model_id, pins, workdir)
         attempts.append(
             {
                 "model": model_id,
@@ -548,6 +561,33 @@ def run_task(arm, task, executor, pins, keep=None, sandbox="auto"):
             outcome = "infrastructure_error"
             failures = [adapter_error]
             passed = 0
+        elif arm in PILOT_ARMS:
+            # Both arms get the same workspace, feedback and maximum of three
+            # generation attempts. A third requires the SAME check to still fail.
+            previous = set()
+            outcome = "model_failure" if failures else "success"
+            for ordinal in (2, 3):
+                if behavior["status"] != "ok":
+                    break
+                failed = {c["name"] for c in behavior["checks"] if not c["ok"]}
+                if not failed or (ordinal == 3 and not failed.intersection(previous)):
+                    break
+                previous = failed
+                target = ("T3" if tier=="T2" else "T5") if ordinal==3 and arm=="evidence_rescue" else tier
+                pick = pins["tiers"][target]
+                res = attempt(pick["model"], pick["role"], target, failed)
+                retries += 1
+                escalations += int(target != tier)
+                if res["status"] != "ok":
+                    adapter_error = res["error"]
+                    outcome, passed, failures = "infrastructure_error", 0, ["adapter failed"]
+                    break
+                passed, failures, behavior = judge()
+                if behavior["status"] in ("sandbox_error","skipped"):
+                    adapter_error = behavior["reason"]
+                    outcome, passed = "infrastructure_error", 0
+                    break
+                outcome = "model_failure" if failures else "success"
         else:
             plan = retry_plan(arm, failures, decision, pins)
             if plan:
@@ -915,7 +955,7 @@ def main():
             raise SystemExit(f"ERROR: unknown tasks: {sorted(missing)}")
     arms = tuple(a.strip() for a in args.arms.split(",")) if args.arms else ARMS
     for arm in arms:
-        if arm not in ARMS:
+        if arm not in ARMS + PILOT_ARMS:
             raise SystemExit(f"ERROR: unknown arm {arm!r}")
 
     if args.executor == "stub" and args.out:

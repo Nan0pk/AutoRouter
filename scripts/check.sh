@@ -201,7 +201,7 @@ if command -v node >/dev/null 2>&1; then
   node --test examples/opencode/plugins/auto-model-reset/index.test.js
 
   echo "==> node: gate-router (deterministic tier mapping, ledger, inheritance)"
-  node --test examples/opencode/plugins/gate-router/index.test.js
+  node --test examples/opencode/plugins/gate-router/*.test.js
 
   echo "==> gate-router: policy against the real classify.py"
   node --input-type=module -e "

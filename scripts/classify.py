@@ -31,6 +31,7 @@ scripts/calibrate_gate.py.
 """
 import argparse
 import json
+import os
 import re
 import sys
 
@@ -336,6 +337,19 @@ def main():
         text = " ".join(args.prompt)
 
     result = classify(text, args.main_floor, args.complex_threshold)
+    # Only the OpenCode router sets this per-process. Ordinary CLI use remains
+    # independent of installed policy, and high-risk tiers are never lowered.
+    sid = os.environ.get("AUTOROUTER_OPENCODE_SESSION")
+    if sid and text.startswith("@resume-check ") and not result["delegate"]:
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from autorouter.value import repeated_check
+        try:
+            if repeated_check("opencode", sid, text):
+                result.update({"class":"complex","route":"hierarchy","tier_hint":"T3+","delegate":True})
+                result["reasons"].append("verified-check-failed-after-correction")
+        except OSError:
+            pass
     if args.json:
         print(json.dumps(result, indent=2))
     else:

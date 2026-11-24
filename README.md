@@ -227,6 +227,12 @@ using disposable workspaces. It can run offline or through a private OpenCode AC
   supported (§3a of `docs/routing-model.md`); pick one and measure it.
 - **Stay reproducible.** Config is data → tiers → config; re-run when models or prices change.
 
+## Subscription measurement
+
+An opt-in [shared usage ledger and evidence-based escalation](docs/subscription-value.md)
+is available for OpenCode and Hermes. Account-window observations, completed calls, and
+verified check outcomes are separate measurements; savings remain unproven.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Run `bash scripts/check.sh` before opening a PR — it's

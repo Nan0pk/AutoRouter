@@ -49,6 +49,7 @@ import { execFile } from "node:child_process"
 import { appendFile, mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
+import { observeValue } from "./value.js"
 
 // `@opencode/plugin` is provided by the OpenCode host when the plugin runs
 // inside it. It is not installed in this repo, so the import is optional: the
@@ -160,11 +161,12 @@ function gateErrorMessage(error, timeoutMs) {
 // The prompt goes over stdin, never argv: argv has a per-argument limit
 // (E2BIG above ~128 KiB on Linux, which used to drop the session to T2) and
 // is visible to other local users via the process list.
-function runGate(options, text, timeoutMs) {
+function runGate(options, text, timeoutMs, sessionID) {
   const command = options.gateCommand ?? "python3"
   const args = [...options.gateArgs, "--json", "--stdin"]
   return new Promise((resolve, reject) => {
-    const child = execFile(command, args, { timeout: timeoutMs }, (error, stdout) => {
+    const child = execFile(command, args, { timeout: timeoutMs,
+      env: { ...process.env, AUTOROUTER_OPENCODE_SESSION: sessionID } }, (error, stdout) => {
       if (error) {
         reject(Object.assign(new Error(gateErrorMessage(error, timeoutMs)), { code: error.code, killed: error.killed }))
         return
@@ -302,7 +304,7 @@ const plugin = {
         entry.gate = "missing-config"
       } else {
         try {
-          decision = await runGate(options, text, gateTimeoutMs)
+          decision = await runGate(options, text, gateTimeoutMs, sessionID)
           tier = tierFor(decision)
         } catch (error) {
           entry.gate_error = error?.message ?? "gate failed"
@@ -354,6 +356,7 @@ const plugin = {
         inflight.delete(sessionID)
       }
     })
+    return observeValue(ctx)
   },
 }
 
