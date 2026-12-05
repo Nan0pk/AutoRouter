@@ -67,7 +67,7 @@ generic builder and older harness examples retain their own integration limits.
 | Quota ledger / budget enforcement | **Not implemented** — quota is descriptive guidance only, with no counter or cap | — |
 | Delegation orchestration (pinned subagents) | **Advisory** (OpenCode agent prompts; nothing verifies the hand-off) | `examples/opencode/agents/` |
 | Return to `auto` after a turn | **Implemented** (OpenCode plugin) — only for sessions that started on auto; manual model choices are left alone | `examples/opencode/plugins/` |
-| End-to-end evaluation (success, cost, latency, escalations) | **Run, then invalidated by provider faults** — fail-closed: `valid_evidence: false`. Re-running with bounded adapter retries | `eval/`, `eval/results/` |
+| End-to-end evaluation (success, cost, latency, escalations) | **Two runs committed, both invalid** — adapter errors; fail-closed: `valid_evidence: false` | `eval/`, `eval/results/` |
 
 **Read [`docs/enforcement.md`](docs/enforcement.md) before relying on any of this.** It records,
 per capability, what actually runs versus what is advice. The short version: the methodology and
@@ -146,11 +146,14 @@ python3 scripts/score_models.py \
 # 3. Generate a starter router config from the scored tiers
 python3 scripts/build_router.py --scored scored.json --harness opencode --out my-router.json
 
-# 4. Validate it (and resolve model IDs against a live catalog, if you have one)
-python3 scripts/validate_router.py --config my-router.json --catalog catalog.json
+# 4. Validate it with built-in checks
+python3 scripts/validate_router.py --config my-router.json
 ```
 
-All scripts are dependency-free Python 3.
+To check model IDs against a catalog, add `--catalog /path/to/your-catalog.json`;
+the repository does not provide `catalog.json` in the quick start. `--schema`
+also requires the optional `jsonschema` package. The commands above use only
+the Python 3 standard library.
 
 ---
 
@@ -205,9 +208,10 @@ retry, a fixed strong model, and the **gate-based policy** (`scripts/classify.py
 not the OpenCode plugin). It reports success, cost, quota consumed, latency, retries/escalations, routing
 overhead, and every failure case, with models, prices and settings pinned in `eval/pins.json`.
 
-**No measured run has been committed yet.** The harness runs in CI in synthetic mode, which tests
-the plumbing and is explicitly not evidence. So the quota-saving argument in this README is a
-design hypothesis, not a result — see [`docs/enforcement.md`](docs/enforcement.md#claims) and
+**No valid evaluation run has been committed yet.** Two non-synthetic reports in `eval/results/`
+are invalid because of adapter errors; neither is evidence of routing performance. The harness
+runs in CI in synthetic mode, which tests the plumbing and is explicitly not evidence. So the
+quota-saving argument in this README is a design hypothesis, not a result — see [`docs/enforcement.md`](docs/enforcement.md#claims) and
 [`eval/README.md`](eval/README.md#status).
 
 The [checkpoint handoff pilot](eval/README.md#checkpoint-handoff-pilot) is a separate opt-in
