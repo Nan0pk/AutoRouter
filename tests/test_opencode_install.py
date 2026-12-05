@@ -64,7 +64,7 @@ class MergeRules(unittest.TestCase):
         out = merge(self.t, local)
         tiers = gate(out)["options"]["tiers"]
         self.assertEqual(tiers["T3"], "opencode-go/glm-5.3")  # user choice wins
-        self.assertEqual(tiers["T5"], gate(self.t)["options"]["tiers"]["T5"])  # template-only key added
+        self.assertEqual(tiers["T4"], gate(self.t)["options"]["tiers"]["T4"])  # template-only key added
 
     def test_path_bound_options_always_follow_template(self):
         local = {"plugins": [{"package": "./plugins/gate-router",
@@ -73,6 +73,20 @@ class MergeRules(unittest.TestCase):
         opts = gate(merge(self.t, local))["options"]
         self.assertEqual(opts["gateArgs"], gate(self.t)["options"]["gateArgs"])
         self.assertEqual(opts["ledger"], "/state/gate-router.jsonl")
+
+    def test_gate_catalog_rename_updates_old_ref_without_losing_other_tuning(self):
+        old, new = "opencode-go/beam-free", "opencode-go/beam-contributor"
+        ref = "opencode-go/glm-5.3"
+        local = {"plugins": [{"package": "./plugins/gate-router", "options": {
+            "models": {old: "Archived description", ref: "My notes", new: "New local notes"},
+            "tiers": {"T1": old, "T2": ref},
+        }}]}
+        opts = gate(merge(self.t, local))["options"]
+        self.assertNotIn(old, opts["models"])
+        self.assertEqual(opts["models"][new], "New local notes")
+        self.assertEqual(opts["models"][ref], "My notes")
+        self.assertEqual(opts["tiers"]["T1"], new)
+        self.assertEqual(opts["tiers"]["T2"], ref)
 
     def test_local_plugin_not_in_template_is_preserved(self):
         local = {"plugins": [{"package": "./plugins/my-own", "options": {"x": 1}}]}
@@ -182,6 +196,33 @@ class InstallerEndToEnd(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         r2 = self.run_install()
         self.assertIn("Already up to date", r2.stdout)
+
+    def test_refresh_ladder_replaces_only_gate_tables(self):
+        path = self.cfg / "opencode.jsonc"
+        config = load(str(path))
+        retired = "opencode-go/gemini-4-argon"
+        config["plugins"] = [{"package": "./plugins/gate-router", "options": {
+            "tiers": {"T3": "opencode-go/claude-haiku-5-5", "T5": retired},
+            "models": {retired: "Old reserve"}, "failClosed": True,
+        }}]
+        path.write_text(json.dumps(config), encoding="utf-8")
+        r = self.run_install("--refresh-ladder", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(load(str(path)), config)
+
+        r = self.run_install("--refresh-ladder")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        updated = load(str(path))
+        actual = gate(updated)["options"]
+        expected = gate(template())["options"]
+        self.assertEqual(actual["tiers"], expected["tiers"])
+        self.assertEqual(actual["models"], expected["models"])
+        self.assertTrue(actual["failClosed"])
+        self.assertEqual(updated["model"], config["model"])
+        self.assertEqual(updated["providers"], config["providers"])
+        backup, = list(self.cfg.glob(".backup-*/opencode.jsonc"))
+        self.assertEqual(load(str(backup)), config)
+        self.assertIn("Already up to date", self.run_install("--refresh-ladder").stdout)
 
     def test_extra_user_plugin_file_is_not_treated_as_change(self):
         self.run_install()

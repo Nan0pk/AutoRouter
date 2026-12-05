@@ -52,7 +52,7 @@ Decision table:
 
 | Score | Class | Route | Tier hint | Delegate |
 |---|---|---|---|---|
-| `<= -2` | trivial | `main` (current/default model) | — | no |
+| `<= -2` | trivial | `main` (current/default model; OpenCode gate pins `T1` when configured, else `T2`) | — | no |
 | `-1 … 1` | standard | `hierarchy` | `T1` | no |
 | `2 … 4` | standard | `hierarchy` | `T2` | no |
 | `>= 5` | complex | `hierarchy` | `T3+` | yes |

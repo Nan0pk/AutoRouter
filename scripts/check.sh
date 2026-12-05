@@ -208,7 +208,7 @@ if command -v node >/dev/null 2>&1; then
 import { execFileSync } from 'node:child_process'
 import { tierFor } from './examples/opencode/plugins/gate-router/index.js'
 const cases = [
-  ['rename foo to bar', 'T2'],
+  ['rename foo to bar', 'T1'],
   ['fix the SQL injection in repo.py', 'T4'],
   ['the app deadlocks under load; the async pipeline refactor introduced it', 'T3'],
   ['add config validation to all three modules', 'T3'],

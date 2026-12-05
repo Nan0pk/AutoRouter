@@ -159,10 +159,11 @@ the Python 3 standard library.
 
 ## The worked example: OpenCode + Go plan
 
-`examples/opencode/` contains a complete, working setup built with this methodology against
-**OpenCode Go** in October 2026:
+`examples/opencode/` contains the deterministic **OpenCode Go** example.
+See the [December 2026 evidence review](docs/opencode-go-ladder.md) for
+model choices, costs, reference models, and free-route constraints.
 
-- A **`T1`–`T5` tier map** plus a 10-model documented ladder in `opencode.jsonc` (quota-aware).
+- A **`T1`–`T4` tier map**: MiMo V2.6 Flash, DeepSeek V4.1 Flash, MiniMax-M4, and Kimi K3.1 Pro.
 - A **`gate-router` plugin** that runs `scripts/classify.py` before the first request of a session
   and pins that session to the tier's model — deterministic, no decider tokens, and every decision
   is appended to a JSONL ledger.
@@ -171,11 +172,9 @@ the Python 3 standard library.
 - An **`auto-model-reset` plugin** that returns the session to `router/auto` when a turn ends, so
   it never gets stuck on the last routed model and the next prompt is re-gated.
 
-**Ladder entries are also a regional-availability claim.** The ladder names models the *account*
-must be able to call. On the account this example was built with, `opencode-go/muse-spark-*-contributor`
-answered every request with `403 RegionError: This model is not available in your country`, so it is
-not in this ladder. Probe a model (`opencode run --model <id> "say OK"`) before trusting it in a tier —
-a 403 mid-session is worse than one fewer candidate.
+Catalog membership is not proof of account or regional access. The example
+does not automatically opt into Contributor terms, paid overage, free fallback
+or an external provider for root prompts.
 
 Install it into your own OpenCode config (idempotent, backs up what it overwrites, and validates
 the result against the live model catalog):
@@ -185,7 +184,12 @@ bash scripts/install_opencode.sh --dry-run   # show the plan
 bash scripts/install_opencode.sh             # install into ~/.config/opencode
 ```
 
-See `docs/methodology.md` for why each model landed where it did.
+Existing installs preserve local maps and agent files. To adopt the new
+**root** ladder explicitly, preview with
+`bash scripts/install_opencode.sh --refresh-ladder --dry-run`, then remove
+`--dry-run` to apply it. This replaces only the gate's two model tables
+in the merged config; it does not overwrite existing agent files or change a
+manually selected main model.
 
 ---
 

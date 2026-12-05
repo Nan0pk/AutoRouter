@@ -247,6 +247,13 @@
   },
   {
     "providerID": "opencode-go",
+    "id": "beam-contributor",
+    "enabled": true,
+    "status": "active",
+    "variants": []
+  },
+  {
+    "providerID": "opencode-go",
     "id": "beam-free",
     "enabled": true,
     "status": "active",
@@ -475,6 +482,13 @@
       "none",
       "thinking"
     ]
+  },
+  {
+    "providerID": "opencode-go",
+    "id": "minimax-m4",
+    "enabled": true,
+    "status": "active",
+    "variants": []
   },
   {
     "providerID": "opencode-go",

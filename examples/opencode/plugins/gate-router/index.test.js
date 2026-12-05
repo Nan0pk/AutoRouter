@@ -139,6 +139,76 @@ test("trivial decision routes to the configured T2 ref (no variant key)", async 
   assert.equal("variant" in h.switched[0].model, false)
 })
 
+test("trivial decision routes to configured T1 when T1 is present", async () => {
+  const gate = makeGate("trivial-t1.sh", { decision: TRIVIAL })
+  const ledger = join(dir, "ledger.jsonl")
+  const h = await setup({
+    options: { gateCommand: gate, gateArgs: ["classify.py"], ledger, tiers: { T1, T2 } },
+    sessions: { s1: freshSession() },
+  })
+  await h.prompt("s1")
+  assert.deepEqual(h.switched, [
+    { sessionID: "s1", model: { providerID: "opencode-go", id: "mimo-v2.6-flash" } },
+  ])
+  const [line] = ledgerEntries(ledger)
+  assert.equal(line.tier, "T1")
+  assert.equal("tier_requested" in line, false)
+})
+
+test("trivial decision falls back to T2 with tier_requested T1 when T1 is absent", async () => {
+  const gate = makeGate("trivial-no-t1.sh", { decision: TRIVIAL })
+  const ledger = join(dir, "ledger.jsonl")
+  const h = await setup({
+    options: { gateCommand: gate, gateArgs: ["classify.py"], ledger, tiers: { T2, T3 } },
+    sessions: { s1: freshSession() },
+  })
+  await h.prompt("s1")
+  assert.equal(h.switched[0].model.id, "deepseek-v4.1-flash")
+  const [line] = ledgerEntries(ledger)
+  assert.equal(line.tier, "T2")
+  assert.equal(line.tier_requested, "T1")
+})
+
+test("standard T1 hint without T1 stays unrouted (no T2 fallback)", async () => {
+  const gate = makeGate("standard-t1-missing.sh", {
+    decision: { ...TRIVIAL, class: "standard", route: "hierarchy", tier_hint: "T1", score: 0 },
+  })
+  const ledger = join(dir, "ledger.jsonl")
+  const h = await setup({
+    options: { gateCommand: gate, gateArgs: ["classify.py"], ledger, tiers: { T2, T3 } },
+    sessions: { s1: freshSession() },
+  })
+  await h.prompt("s1")
+  assert.deepEqual(h.switched, [])
+  assert.equal(existsSync(ledger), false)
+})
+
+test("standard T2 decision keeps T2 even when T1 is configured", async () => {
+  const gate = makeGate("standard-t2.sh", {
+    decision: { ...TRIVIAL, class: "standard", route: "hierarchy", tier_hint: "T2", score: 3 },
+  })
+  const h = await setup({
+    options: { gateCommand: gate, gateArgs: ["classify.py"], ledger: join(dir, "l.jsonl"), tiers: { T1, T2 } },
+    sessions: { s1: freshSession() },
+  })
+  await h.prompt("s1")
+  assert.equal(h.switched[0].model.id, "deepseek-v4.1-flash")
+})
+
+test("gate error still routes to T2 even when T1 is configured", async () => {
+  const gate = makeGate("boom-t1.sh", { exitCode: 3 })
+  const ledger = join(dir, "l.jsonl")
+  const h = await setup({
+    options: { gateCommand: gate, gateArgs: ["classify.py"], ledger, tiers: { T1, T2 } },
+    sessions: { s1: freshSession() },
+  })
+  await h.prompt("s1")
+  assert.equal(h.switched[0].model.id, "deepseek-v4.1-flash")
+  const [line] = ledgerEntries(ledger)
+  assert.equal(line.tier, "T2")
+  assert.equal(line.gate_error, "exit 3")
+})
+
 test("security risk routes to T4 and preserves #variant", async () => {
   const gate = makeGate("security.sh", {
     decision: { ...TRIVIAL, class: "risky", route: "hierarchy", tier_hint: "T2", risk: ["security"] },
@@ -362,7 +432,8 @@ test("ledger write failure does not throw", async () => {
 })
 
 test("tierFor implements the mapping policy", () => {
-  assert.equal(tierFor({ route: "main", tier_hint: null, risk: [] }), "T2")
+  assert.equal(tierFor({ route: "main", tier_hint: null, risk: [] }), "T1")
+  assert.equal(tierFor({ route: "hierarchy", tier_hint: null, risk: [] }), "T2")
   assert.equal(tierFor({ tier_hint: "T2", risk: [] }), "T2")
   assert.equal(tierFor({ tier_hint: "T1", risk: [] }), "T1")
   assert.equal(tierFor({ tier_hint: "T3+", risk: [] }), "T3")

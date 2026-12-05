@@ -11,7 +11,11 @@
 //   tier_hint === "T3+"                   -> T3
 //   risk has "broad_scope"                -> T3
 //   tier_hint === "T1"                    -> T1
-//   otherwise (main route, null/T2 hint)  -> T2
+//   route === "main" (trivial)            -> T1, or T2 when T1 is not configured
+//   otherwise (null/T2 hint)              -> T2
+// The trivial-to-T2 fallback lives in route(), not tierFor, so tierFor stays a
+// pure decision-to-tier map. Standard T1 hints never fall back: without a T1
+// entry they stay unrouted, as before.
 // `delegate` does NOT change the tier. It is only recorded in the ledger. It is
 // NOT enforced here: nothing in this plugin hands work to subagents. It is a hint
 // for the orchestrator prompt, not a routing action.
@@ -96,6 +100,7 @@ export function tierFor(decision) {
   if (d.tier_hint === "T3+") return "T3"
   if (risk.includes("broad_scope")) return "T3"
   if (d.tier_hint === "T1") return "T1"
+  if (d.route === "main") return "T1"
   return "T2"
 }
 
@@ -326,7 +331,12 @@ const plugin = {
         entry.delegate = decision.delegate === true
       }
 
-      const resolved = resolveTier(tier, tiers)
+      let resolved = resolveTier(tier, tiers)
+      // Trivial prompts ask for T1, which is optional: without it they keep the
+      // previous T2 pin. Only trivial (route "main") decisions get this fallback.
+      if (!resolved && tier === "T1" && decision?.route === "main") {
+        resolved = resolveTier("T2", tiers)
+      }
       if (!resolved) {
         if (!warnedNoTier) {
           warnedNoTier = true

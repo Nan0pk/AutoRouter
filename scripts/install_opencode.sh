@@ -9,7 +9,7 @@
 #   1. backs up any file it is about to overwrite   (DIR/.backup-YYYYmmdd-HHMMSS/)
 #   2. copies examples/opencode/{opencode.jsonc,agents/*.md,plugins/*/}; an existing
 #      opencode.jsonc is MERGED (scripts/merge_opencode_config.py): local providers,
-#      tuned tiers/models and a manual main model are kept. Extra user plugin
+#      tuned tiers/models (unless --refresh-ladder) and a manual main model are kept. Extra user plugin
 #      files are not removed.
 #   3. installs the neutral `eval` agent used by eval/adapters/opencode-adapter.py
 #   4. validates the installed config (and against the live model catalog when
@@ -25,6 +25,7 @@ REPO="$(pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 DRY_RUN=0
 EVAL_AGENT=1
+MERGE_ARGS=()
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
 usage() {
@@ -34,6 +35,7 @@ usage() {
 Flags:
   --config-dir DIR   target config directory (default: ${XDG_CONFIG_HOME:-~/.config}/opencode)
   --dry-run          print the plan, change nothing
+  --refresh-ladder   replace gate-router tiers/models with the template, even if customized
   --no-eval-agent    skip installing agents/eval.md
   -h, --help         this text
 EOF
@@ -43,6 +45,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --config-dir) CONFIG_DIR="${2:?--config-dir needs a value}"; shift 2 ;;
     --dry-run)    DRY_RUN=1; shift ;;
+    --refresh-ladder) MERGE_ARGS+=(--refresh-ladder); shift ;;
     --no-eval-agent) EVAL_AGENT=0; shift ;;
     -h|--help)    usage; exit 0 ;;
     *) echo "ERROR: unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -101,7 +104,7 @@ stage_file() {
   if [ "$rel" = "opencode.jsonc" ]; then
     render "$src" > "$STAGE/tmpl/$rel"
     python3 scripts/merge_opencode_config.py --template "$STAGE/tmpl/$rel" \
-      --local "$CONFIG_DIR/$rel" --out "$STAGE/out/$rel"
+      --local "$CONFIG_DIR/$rel" --out "$STAGE/out/$rel" "${MERGE_ARGS[@]}"
   else
     render "$src" > "$STAGE/out/$rel"
   fi

@@ -2,8 +2,11 @@
 // - The complexity gate IS wired into this config: the `gate-router` plugin runs
 //   scripts/classify.py before the first request and pins the session to that
 //   tier's model. That part is enforced and covered by tests.
-// - The quota figures below are descriptive text inside model descriptions. There is no budget
-//   cap; nothing refuses a request when an allowance is exhausted.
+// - Tier mapping (plugins/gate-router tierFor): security or data_loss risk -> T4;
+//   broad_scope risk or a T3+ hint -> T3; a T1 hint or a trivial prompt -> T1;
+//   otherwise -> T2.
+//   The gate never emits T5, so this ladder has no T5 entry.
+// - Quota is not modelled here. Nothing refuses a request when an allowance is exhausted.
 // - `delegate` from the gate is only recorded (in the ledger) and mentioned to the orchestrator.
 //   Nothing verifies that a subtask actually went to the pinned subagent.
 {
@@ -46,26 +49,20 @@
         "tiers": {
           "T1": "opencode-go/mimo-v2.6-flash",
           "T2": "opencode-go/deepseek-v4.1-flash",
-          "T3": "opencode-go/claude-haiku-5-5",
-          "T4": "opencode-go/deepseek-v4-pro",
-          "T5": "opencode-go/gemini-4-argon"
+          "T3": "opencode-go/minimax-m4",
+          "T4": "opencode-go/kimi-k3.1-pro"
         },
         // Documentation for humans and for validate_router.py. The router does
         // not read these descriptions; the tier map above is what it uses.
+        // Ladder = the four automatic tiers. Free contributor models are not in the
+        // automatic map; beam-contributor is listed only as a manual option.
         "models": {
-          // Ladder = models this account can call. Region-blocked models are excluded:
-          // opencode-go/muse-spark-*-contributor answered 403 RegionError on the account
-          // this example was built with. Probe before trusting a model in a tier.
-          "opencode-go/beam-free": "T0 throwaway. Free and unlimited allowance, but weak at agentic coding. Use only for mechanical work: formatting, renames, trivial text edits, quick lookups, or when all paid quota is exhausted. Never for real feature work, logic, or debugging.",
-          "opencode-go/mimo-v2.6-flash": "T1 simple/high-volume. Very cheap with a huge allowance (~150k req/mo). Use for simple low-stakes work: boilerplate, repetitive edits, straightforward single-file changes, summaries, formatting. Not for multi-file or logic-heavy tasks. Coding benchmarks may be reward-hacked.",
-          "opencode-go/deepseek-v4.1-flash": "T2 routine workhorse. Best value: near-frontier coding at the largest paid allowance (~173k req/mo, cheaper off-peak). Use for most routine engineering: ordinary features, normal bug fixes, single-module changes, standard refactors and explanations. The default for day-to-day coding. Escalate harder work to the strong/hard tiers.",
-          "opencode-go/glm-5.3-flash": "T2 routine-moderate. Strong and cheap (SWE-bench 92pct, solid agentic) with a large allowance (~31k req/mo). Use for routine-to-moderate coding and when you want more quality than DeepSeek Flash on tricky small changes. Not for deep architecture or the hardest debugging.",
-          "opencode-go/claude-haiku-5-5": "T3 strong. Excellent reasoning and agentic coding (best-in-set on FrontierCode 2.0) at a cheap price and good allowance (~19k req/mo). Use for hard-ish work: multi-step fixes, subtle logic, careful refactors, tricky debugging. Best quality-per-quota. Not the absolute frontier.",
-          "opencode-go/deepseek-v4-pro": "T4 hard-debugging. Top SWE-bench accuracy (96pct) but weaker on long agentic tasks, modest allowance (~5k req/mo). Use for hard, well-scoped debugging and correctness-critical fixes where depth matters. Not for long multi-step agentic or architectural work.",
-          "opencode-go/glm-5.3": "T4 hard-agentic. High capability (SWE-bench 95pct, strong agentic) but tight allowance (~1k req/mo). Reserve for hard multi-file work: architecture, complex refactors, subtle system-level bugs. Use sparingly to conserve quota.",
-          "opencode-go/gemini-4-argon": "T5 frontier. Top overall on Artificial Analysis and LMArena, best agentic. Tight allowance (~2k req/mo) and expensive. Reserve for the hardest work: system architecture, deep debugging, large multi-file refactors, high-stakes tradeoff decisions.",
-          "opencode-go/kimi-k3.1-pro": "T5 frontier-coding. Best agentic coding (top Terminal-Bench and DeepSWE) but tiny allowance (~735 req/mo) and slow. Reserve for the hardest long-horizon coding problems only. Not for routine work.",
-          "openai/gpt-6.1-sol": "External hard-work offload that uses your ChatGPT plan quota, not Go. Use for hard architecture, subtle debugging, and broad refactors when you want to conserve Go quota. Subject to ChatGPT plan limits."
+          "opencode-go/mimo-v2.6-flash": "T1 straightforward volume. Simple, low-stakes, single-file work: boilerplate, repetitive edits, summaries, formatting. Not for multi-file or logic-heavy tasks.",
+          "opencode-go/deepseek-v4.1-flash": "T2 workhorse. Routine engineering: ordinary features, normal bug fixes, single-module changes, standard refactors and explanations. Escalate harder work to T3 or T4.",
+          "opencode-go/minimax-m4": "T3 complex generalist. Multi-step fixes, subtle logic, careful refactors and tricky debugging. Evidence: Vals Terminal-Bench 4.0 mini-swe-agent 44.95%; Vals Vibe Code 76.43%. Not for the hardest terminal coding.",
+          "opencode-go/kimi-k3.1-pro": "T4 hardest terminal coding; automatic security and data-loss escalation. Evidence: Vals Terminal-Bench 4.0 63.64%; Terminal-Bench 4.1 Claude Code at max effort 59.7%. Not for routine tasks.",
+          "opencode-go/beam-contributor": "T0 manual only. Free contributor model for disposable, non-sensitive text only. Go requires a training opt-in; never send private code or secrets. Not for feature work, logic or debugging.",
+          "openai/gpt-6.1-sol": "External expert offload, outside Go. Use for hard architecture, subtle or risky debugging, and broad refactors. Not for routine work. Billing and availability depend on your OpenAI authentication."
         }
       }
     }

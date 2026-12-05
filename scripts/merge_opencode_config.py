@@ -14,8 +14,10 @@ Rules (template = AutoRouter defaults, local = the user's current file):
 - `plugins` are matched by `package`. Local plugin options win at every leaf,
   so tuned `tiers`/`models` survive. Template-only keys are added, and
   template-only plugins are appended. Path-bound options (MANAGED_OPTIONS)
-  always come from the template so a moved checkout keeps working.
+  always come from the template so a moved checkout keeps working. Known
+  catalog renames are migrated in the gate's options.
 - Without an existing local file the template is emitted unchanged.
+- With --refresh-ladder, replace only gate-router's tiers and model descriptions.
 
 The output is strict JSON (valid JSONC). Comments from the existing local file
 are not preserved; the installer keeps a backup of the original file.
@@ -56,7 +58,20 @@ def _pkg(entry):
     return None
 
 
-def merge_plugins(tmpl_list, local_list):
+def migrate_gate_options(options, template):
+    old, new = "opencode-go/beam-free", "opencode-go/beam-contributor"
+    models = options.get("models")
+    if not isinstance(models, dict) or new not in models or new not in template.get("models", {}):
+        return
+    models.pop(old, None)
+    tiers = options.get("tiers")
+    if isinstance(tiers, dict):
+        for tier, ref in tiers.items():
+            if isinstance(ref, str) and (ref == old or ref.startswith(old + "#")):
+                tiers[tier] = new + ref[len(old):]
+
+
+def merge_plugins(tmpl_list, local_list, *, refresh_ladder=False):
     """Local order is kept. Unrelated string entries are kept as strings.
 
     Object entries matched by package get their options merged. A bare string
@@ -82,6 +97,12 @@ def merge_plugins(tmpl_list, local_list):
             continue
         merged = copy.deepcopy(lp)
         merged["options"] = merge_options(tp["options"], lp.get("options") or {})
+        if pkg == "./plugins/gate-router":
+            if refresh_ladder:
+                for key in ("tiers", "models"):
+                    merged["options"][key] = copy.deepcopy(tp["options"][key])
+            else:
+                migrate_gate_options(merged["options"], tp["options"])
         out.append(merged)
     # Template-only plugins go just before the next template plugin that is
     # already present locally (hook order matters, e.g. auto-model-reset must
@@ -102,13 +123,13 @@ def merge_plugins(tmpl_list, local_list):
     return out
 
 
-def merge(tmpl, local):
+def merge(tmpl, local, *, refresh_ladder=False):
     out = {}
     for key, value in tmpl.items():
         if key not in local:
             out[key] = copy.deepcopy(value)
         elif key == "plugins" and isinstance(value, list) and isinstance(local[key], list):
-            out[key] = merge_plugins(value, local[key])
+            out[key] = merge_plugins(value, local[key], refresh_ladder=refresh_ladder)
         else:
             out[key] = copy.deepcopy(local[key])
     for key, value in local.items():
@@ -122,6 +143,7 @@ def main():
     ap.add_argument("--template", required=True)
     ap.add_argument("--local")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--refresh-ladder", action="store_true")
     args = ap.parse_args()
 
     tmpl_text = open(args.template, encoding="utf-8").read()
@@ -135,7 +157,7 @@ def main():
     if not isinstance(local, dict):
         print("ERROR: existing config is not a JSON object", file=sys.stderr)
         return 1
-    merged = merge(tmpl, local)
+    merged = merge(tmpl, local, refresh_ladder=args.refresh_ladder)
     if merged == local:
         # No semantic change: keep the user's bytes, comments included.
         with open(args.local, "rb") as src, open(args.out, "wb") as fh:
