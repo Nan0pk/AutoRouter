@@ -305,9 +305,9 @@ blocker earlier. Both use the same Go account's allowance.
 
 ## Status
 
-**No measured run is committed.** `eval/results/` is empty on purpose. A real run must pass the
-validity rules above before anyone may cite it; a report with any adapter error is stamped
-`INVALID RUN` and `valid_evidence: false`.
+**No valid evaluation run is committed.** Two non-synthetic reports in `eval/results/`
+are marked `INVALID RUN` and `valid_evidence: false` because of adapter errors. A run
+must pass the validity rules above before anyone may cite it as evidence.
 
 Why the stub numbers are not evidence: `--executor stub` applies canned patches and canned token
 and latency figures (`pins.json → stub`). It encodes the hypothesis — which model *would* solve
@@ -316,8 +316,7 @@ worthless test of the router, so synthetic reports are stamped `"synthetic": tru
 `"valid_evidence": false`, and `run_eval.py` refuses to write one into `eval/results/` without
 `--force`.
 
-Consequently, **the quota-saving claim in the README remains unvalidated**. What exists today is
-the instrument, not the measurement.
+Consequently, **the quota-saving claim in the README remains unvalidated**. The committed invalid reports do not establish a measured benefit.
 
 ## Known limitations
 
