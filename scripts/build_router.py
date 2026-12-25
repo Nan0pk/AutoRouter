@@ -95,21 +95,26 @@ def main():
             ]
         }
     else:
-        models = [
-            {
+        models = []
+        for r in rows:
+            entry = {
                 "id": ref(r),
                 "tier": r["tier"],
-                "capability": r.get("capability"),
-                "evidence_coverage": r.get("coverage"),
-                "evidence_status": r.get("tier_status"),
-                "quota": {
-                    "requests_per_month": r.get("req_per_month"),
-                    "monthly_limit_usd": r.get("monthly_limit_usd"),
-                },
                 "description": describe(r),
             }
-            for r in rows
-        ]
+            for key, source in (("capability", "capability"),
+                                ("evidence_coverage", "coverage"),
+                                ("evidence_status", "tier_status")):
+                if r.get(source) is not None:
+                    entry[key] = r[source]
+            quota = {}
+            for key, source in (("requests_per_month", "req_per_month"),
+                                ("monthly_limit_usd", "monthly_limit_usd")):
+                if r.get(source) is not None:
+                    quota[key] = r[source]
+            if quota:
+                entry["quota"] = quota
+            models.append(entry)
         cfg = {
             "version": 1,
             "default_model": fallback,
