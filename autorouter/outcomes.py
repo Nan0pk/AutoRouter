@@ -76,10 +76,12 @@ def read(path: Path) -> List[Dict]:
         return []
     rows = []
     for line in Path(path).read_text(encoding="utf-8").splitlines():
-        if line.strip():
+        try:
             obj = json.loads(line)
-            if isinstance(obj, dict):
-                rows.append(obj)
+        except ValueError:
+            continue  # blank, or an interrupted write: not evidence
+        if isinstance(obj, dict):
+            rows.append(obj)
     return rows
 
 

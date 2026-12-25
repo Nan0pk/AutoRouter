@@ -1,7 +1,9 @@
 """Tests for the cost-aware decision engine and cascade break-even math."""
 import json
+import math
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -142,6 +144,30 @@ class DecisionTest(unittest.TestCase):
         d = json.loads(out)
         self.assertEqual(d["action"], "escalate")
         self.assertEqual(d["to_model"], STRONG.ref)
+
+
+    def test_fallback_is_the_cheapest_cascade_with_a_finite_cost(self):
+        # Neither model clears the target or its break-even point.
+        stats = {CHEAP.ref: OutcomeStats(0, 50), STRONG.ref: OutcomeStats(25, 50)}
+        d = choose({"risk": [], "tier_hint": "T2"}, [CHEAP, STRONG], stats=stats, card_tokens=0)
+        self.assertIn("minimum-cost cascade fallback", d.reason)
+        self.assertTrue(math.isfinite(d.expected_cost))
+        costs = {o.ref: cascade_expected_cost(stats[o.ref].lower_bound(), o.cost, STRONG.cost)
+                 for o in (CHEAP, STRONG)}
+        self.assertEqual(d.to_model, min(costs, key=costs.get))
+
+    def test_cli_never_treats_an_unknown_cost_as_free(self):
+        rows = {"models": [
+            {"key": "go/unpriced", "tier": "T4", "capability": 0.9, "est_cost_per_request": None},
+            {"key": "go/priced", "tier": "T4", "capability": 0.9, "est_cost_per_request": 0.01}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scored.json"
+            path.write_text(json.dumps(rows))
+            p = subprocess.run([sys.executable, "-m", "autorouter.decide", "--gate-json", "{}",
+                                "--options", str(path)], cwd=ROOT, text=True, capture_output=True, check=True)
+        self.assertEqual(json.loads(p.stdout)["to_model"], "go/priced")
+        self.assertNotIn("Infinity", p.stdout)
+        self.assertIn("go/unpriced", p.stderr)
 
 
 if __name__ == "__main__":
