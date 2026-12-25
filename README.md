@@ -68,6 +68,7 @@ generic builder and older harness examples retain their own integration limits.
 | Delegation orchestration (pinned subagents) | **Advisory** (OpenCode agent prompts; nothing verifies the hand-off) | `examples/opencode/agents/` |
 | Return to `auto` after a turn | **Implemented** (OpenCode plugin) — only for sessions that started on auto; manual model choices are left alone | `examples/opencode/plugins/` |
 | End-to-end evaluation (success, cost, latency, escalations) | **Two runs committed, both invalid** — adapter errors; fail-closed: `valid_evidence: false` | `eval/`, `eval/results/` |
+| Cost-aware cascade planner, outcome ledger, Continuation Card handoff | **Implemented offline, advisory at runtime** — break-even math, Wilson bounds, window shadow price, switch-vs-delegate choice, cache-safe structured handoff | `autorouter/{decide,handoff,outcomes}.py`, [`docs/smart-routing.md`](docs/smart-routing.md), `eval/subscriptions/` |
 
 **Read [`docs/enforcement.md`](docs/enforcement.md) before relying on any of this.** It records,
 per capability, what actually runs versus what is advice. The short version: the methodology and

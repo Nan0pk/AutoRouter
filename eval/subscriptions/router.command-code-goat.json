@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "default_model": "command-code/deepseek-v4.1-flash-1214",
+  "fallback": "command-code/claude-haiku-5-5",
+  "gate": { "enabled": true, "main_floor": -2, "complex_threshold": 5 },
+  "models": [
+    {
+      "id": "command-code/beam-1.0-contributor",
+      "tier": "T0",
+      "description": "T0 manual only. Free contributor route, up to 1000 requests/day while the free tier lasts; training opt-in. Not for private code, secrets, feature work, logic or debugging."
+    },
+    {
+      "id": "command-code/deepseek-v4.1-flash-1214",
+      "tier": "T1",
+      "capability": 0.455,
+      "evidence_coverage": 0.8,
+      "evidence_status": "ok",
+      "quota": { "monthly_limit_usd": 100 },
+      "description": "T1 volume, $100 boosted GOAT allowance and $0.003/M cache reads. Simple low-stakes work, boilerplate, routine fixes, high-cache sessions. Not for multi-file architecture, subtle debugging or security; peak rates 2x for 7h/day Mon-Fri; 1017 benchmark row is directional, not 1214-specific."
+    },
+    {
+      "id": "command-code/claude-haiku-5-5",
+      "tier": "T2",
+      "capability": 0.519,
+      "evidence_coverage": 0.8,
+      "evidence_status": "ok",
+      "quota": { "requests_per_month": 29900, "monthly_limit_usd": 20 },
+      "description": "T2 workhorse, $20 premium GOAT allowance. Ordinary engineering, single-module changes, standard refactors, explanations; Vibe Code 76.59%. Not for the hardest terminal coding or long high-cache bulk loops ($0.01/M cache read)."
+    },
+    {
+      "id": "command-code/minimax-m4",
+      "tier": "T3",
+      "capability": 0.642,
+      "evidence_coverage": 0.8,
+      "evidence_status": "ok",
+      "quota": { "requests_per_month": 5670, "monthly_limit_usd": 20 },
+      "description": "T3 complex generalist. Multi-step fixes, subtle logic, careful refactors, tricky debugging; Vals TB 4.0 44.95% and Vibe Code 76.43%. Not for the hardest terminal work or routine volume ($0.05/M cache read, ~5.7K requests/month)."
+    },
+    {
+      "id": "command-code/kimi-k3.1-pro",
+      "tier": "T4",
+      "capability": 0.909,
+      "evidence_coverage": 0.8,
+      "evidence_status": "ok",
+      "quota": { "requests_per_month": 4410, "monthly_limit_usd": 60 },
+      "description": "T4 hardest terminal coding and automatic security/data-loss escalation. Vals TB 4.0 63.64%. Not for routine work or high-cache bulk loops ($0.20/M cache read, ~4.4K requests/month, ~882 per 5-hour window)."
+    },
+    {
+      "id": "command-code/claude-sonnet-5-6",
+      "tier": "T5",
+      "quota": { "requests_per_month": 1190, "monthly_limit_usd": 10 },
+      "description": "T5 manual-only external escalation, $10 at list price on GOAT. Not in the automatic ladder; not for routine work or bulk coding."
+    }
+  ],
+  "delegation": {
+    "enabled": true,
+    "orchestrator_prompt": "templates/orchestrator.md",
+    "agents": [
+      { "name": "helper", "model": "command-code/deepseek-v4.1-flash-1214", "tier": "T1", "purpose": "Mechanical edits and bounded bulk work" },
+      { "name": "researcher", "model": "command-code/claude-haiku-5-5", "tier": "T2", "purpose": "Codebase reading and explanation" },
+      { "name": "specialist", "model": "command-code/minimax-m4", "tier": "T3", "purpose": "Scoped complex fixes and refactors" },
+      { "name": "expert", "model": "command-code/kimi-k3.1-pro", "tier": "T4", "purpose": "Hard terminal debugging and high-stakes checks" }
+    ]
+  }
+}
