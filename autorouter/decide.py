@@ -256,6 +256,7 @@ def choose(gate: Dict, options: Sequence[ModelOption],
     #    pressure, or when the caller explicitly opts in with allow_free=True.
     pool = opts if allow_free else [o for o in opts if not o.free] or opts
     best: Optional[Decision] = None
+    best_key = (True, math.inf)       # admissible first, then cheapest
     for opt in pool:
         p, evidence = _success_probability(opt, stats, hint)
         be = break_even_probability(eff(opt), eff(strong), verify_cost, reuse_credit)
@@ -264,8 +265,10 @@ def choose(gate: Dict, options: Sequence[ModelOption],
         # A tier is admissible if it is empirically good enough OR cheap-first
         # is break-even even against the strongest tier.
         admissible = p >= target_success or p >= be
-        score = ev + pen if admissible else math.inf
-        if best is None or score < best.expected_cost:
+        score = ev + pen
+        rank = (not admissible, score)
+        if best is None or rank < best_key:
+            best_key = rank
             if not admissible:
                 reason = "no tier clears target; minimum-cost cascade fallback"
             elif p >= be and p < target_success:
@@ -326,13 +329,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         options = [
             ModelOption(
                 ref=r["key"], tier=r["tier"],
-                cost=r.get("est_cost_per_request") or 0.0,
+                cost=r["est_cost_per_request"],
                 capability=r.get("capability") or 0.0,
                 input_cost=r.get("input_cost") or 0.0,
                 cache_write_cost=r.get("cache_write_cost") or r.get("input_cost") or 0.0,
             )
-            for r in raw["models"] if r.get("tier")
+            # An unknown cost is not a free model: leave it out of cost planning.
+            for r in raw["models"] if r.get("tier") and r.get("est_cost_per_request") is not None
         ]
+        unpriced = [r["key"] for r in raw["models"]
+                    if r.get("tier") and r.get("est_cost_per_request") is None]
+        if unpriced:
+            print("skipped, cost unknown: " + ", ".join(unpriced), file=sys.stderr)
     else:
         options = [ModelOption(**r) for r in raw]
 

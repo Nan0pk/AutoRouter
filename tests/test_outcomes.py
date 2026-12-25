@@ -45,6 +45,12 @@ class OutcomeLedgerTest(unittest.TestCase):
             finally:
                 value.home = orig
 
+    def test_an_interrupted_write_does_not_break_the_ledger(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "outcomes.jsonl"
+            path.write_text('{"model":"a","outcome":"passed"}\n\n{"model":"a","outc')
+            self.assertEqual(outcomes.read(path), [{"model": "a", "outcome": "passed"}])
+
     def test_summarize_produces_wilson_bounds_and_slos(self):
         rows = [
             {"model": "go/mimo", "outcome": "passed", "escalated": 0, "retries": 0},
